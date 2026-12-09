@@ -1,5 +1,6 @@
-package com.alpha6000.simpleteleport;
+package com.alpha6000.simpleteleport.point;
 
+import com.alpha6000.simpleteleport.book.TeleportBooks;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Location;
@@ -12,8 +13,8 @@ import org.bukkit.scheduler.BukkitTask;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Tidies registered locations and draws a purple circle on shared points for players nearby. */
-final class Spots {
+/** Draws a purple circle on shared points for players nearby. */
+public final class PointCircles {
     /** How close a player must be to see a shared point's circle. */
     private static final double VIEW_DISTANCE = 4;
     private static final double CIRCLE_RADIUS = 0.75;
@@ -23,24 +24,10 @@ final class Spots {
     private static final int REFRESH_RUNS = 10;
     private static final Particle.DustOptions PURPLE = new Particle.DustOptions(Color.fromRGB(170, 60, 255), 0.9f);
 
-    private Spots() {
+    private PointCircles() {
     }
 
-    /**
-     * The centre of the block the location is in (height unchanged), facing the nearest of the four
-     * directions and looking straight ahead.
-     */
-    static Location tidy(Location location) {
-        Location tidy = location.clone();
-        tidy.setX(Math.floor(location.getX()) + 0.5);
-        tidy.setZ(Math.floor(location.getZ()) + 0.5);
-        float yaw = Math.round(location.getYaw() / 90f) * 90f;
-        tidy.setYaw(((yaw % 360f) + 360f) % 360f);
-        tidy.setPitch(0f);
-        return tidy;
-    }
-
-    static BukkitTask startMarkers(Plugin plugin, TeleportBooks books) {
+    public static BukkitTask start(Plugin plugin, TeleportBooks books) {
         List<Location> points = new ArrayList<>();
         int[] run = {0};
         return Bukkit.getScheduler().runTaskTimer(plugin, () -> {

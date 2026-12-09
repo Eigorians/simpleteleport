@@ -1,8 +1,10 @@
-package com.alpha6000.simpleteleport;
+package com.alpha6000.simpleteleport.book;
 
+import com.alpha6000.simpleteleport.util.Msg;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -45,7 +47,7 @@ import java.util.Set;
  * Shared-teleport stands: a lectern that opens the book of every group, with a table of contents.
  * The book is rebuilt on each use, so it always shows the current points and can never be taken.
  */
-final class Stands implements Listener {
+public final class Stands implements Listener {
     private static final Component LABEL = Component.text("[共有テレポート]", NamedTextColor.GOLD)
             .decoration(TextDecoration.BOLD, true);
 
@@ -75,7 +77,7 @@ final class Stands implements Listener {
     /** Entities of the removed floor teleporters; deleted when their chunk loads. */
     private final NamespacedKey legacyTeleporterKey;
 
-    Stands(Simpleteleport plugin, TeleportBooks books) {
+    public Stands(Plugin plugin, TeleportBooks books) {
         this.books = books;
         standKey = new NamespacedKey(plugin, "stand_group");
         labelKey = new NamespacedKey(plugin, "lectern_label");
@@ -112,7 +114,7 @@ final class Stands implements Listener {
     }
 
     /** /stp admin stand */
-    void give(CommandSender sender) {
+    public void give(CommandSender sender) {
         if (!(sender instanceof Player player)) {
             Msg.error(sender, "プレイヤーから実行してください。");
             return;

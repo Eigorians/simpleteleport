@@ -1,5 +1,9 @@
-package com.alpha6000.simpleteleport;
+package com.alpha6000.simpleteleport.point;
 
+import com.alpha6000.simpleteleport.book.TeleportBooks;
+import com.alpha6000.simpleteleport.map.MapIcons;
+import com.alpha6000.simpleteleport.util.Perms;
+import com.alpha6000.simpleteleport.util.Msg;
 import io.papermc.paper.dialog.Dialog;
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 import io.papermc.paper.registry.data.dialog.ActionButton;
@@ -39,7 +43,7 @@ import java.util.function.Supplier;
  * point's details. The entities are not saved with the world: they are (re)placed while the
  * point's chunk is loaded and kept in step with books.yml.
  */
-final class PointMarkers implements Listener {
+public final class PointMarkers implements Listener {
     private static final float WIDTH = 0.9f;
     private static final float HEIGHT = 0.1f;
     private static final long SYNC_TICKS = 40;
@@ -53,7 +57,7 @@ final class PointMarkers implements Listener {
     private final Supplier<MapIcons> mapIcons;
     private static final String ICON_INPUT = "icon_url";
 
-    PointMarkers(Plugin plugin, TeleportBooks books, Supplier<MapIcons> mapIcons) {
+    public PointMarkers(Plugin plugin, TeleportBooks books, Supplier<MapIcons> mapIcons) {
         this.plugin = plugin;
         this.books = books;
         this.mapIcons = mapIcons;
@@ -100,7 +104,7 @@ final class PointMarkers implements Listener {
         });
     }
 
-    void removeAll() {
+    public void removeAll() {
         markers.values().forEach(Entity::remove);
         markers.clear();
     }
@@ -160,7 +164,7 @@ final class PointMarkers implements Listener {
 
         List<ActionButton> buttons = new ArrayList<>(List.of(index));
         List<DialogInput> inputs = new ArrayList<>();
-        if (Editor.canEdit(player)) {
+        if (Perms.isAdmin(player)) {
             // Admins can give the point a map icon from an imgur image.
             String current = books.pointIconUrl(id);
             inputs.add(DialogInput.text(ICON_INPUT, Component.text("マップのアイコン画像（imgur のURL・空で元に戻す）"))
@@ -172,7 +176,7 @@ final class PointMarkers implements Listener {
                     .tooltip(Component.text("imgur の画像を Dynmap のアイコンにします"))
                     .width(180)
                     .action(DialogAction.customClick((view, audience) -> {
-                        if (audience instanceof Player p && Editor.canEdit(p)) {
+                        if (audience instanceof Player p && Perms.isAdmin(p)) {
                             String text = view.getText(ICON_INPUT);
                             Bukkit.getScheduler().runTask(plugin, () -> saveIcon(p, id, text == null ? "" : text.trim()));
                         }

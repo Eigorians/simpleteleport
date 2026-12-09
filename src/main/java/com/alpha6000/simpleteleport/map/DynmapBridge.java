@@ -1,5 +1,7 @@
-package com.alpha6000.simpleteleport;
+package com.alpha6000.simpleteleport.map;
 
+import com.alpha6000.simpleteleport.book.TeleportBooks;
+import com.alpha6000.simpleteleport.util.Msg;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
@@ -37,7 +39,7 @@ import java.util.concurrent.CompletableFuture;
  * an imgur image as its icon; it is downloaded, shrunk to 32x32 and registered with Dynmap.
  * Only loaded when Dynmap is installed (see {@link #start}), so the plugin runs without it.
  */
-final class DynmapBridge extends DynmapCommonAPIListener implements MapIcons {
+public final class DynmapBridge extends DynmapCommonAPIListener implements MapIcons {
     private static final String SET_ID = "simpleteleport.shared";
     private static final String SET_LABEL = "共有テレポート";
     private static final String DEFAULT_ICON = "portal";
@@ -63,7 +65,7 @@ final class DynmapBridge extends DynmapCommonAPIListener implements MapIcons {
         this.books = books;
     }
 
-    static MapIcons start(Plugin plugin, TeleportBooks books) {
+    public static MapIcons start(Plugin plugin, TeleportBooks books) {
         DynmapBridge bridge = new DynmapBridge(plugin, books);
         DynmapCommonAPIListener.register(bridge);
         plugin.getLogger().info("Dynmap と連携します（共有テレポートをマーカー表示）。");

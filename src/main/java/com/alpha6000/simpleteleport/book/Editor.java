@@ -1,5 +1,9 @@
-package com.alpha6000.simpleteleport;
+package com.alpha6000.simpleteleport.book;
 
+import com.alpha6000.simpleteleport.map.MapSettings;
+import com.alpha6000.simpleteleport.Settings;
+import com.alpha6000.simpleteleport.util.Perms;
+import com.alpha6000.simpleteleport.util.Msg;
 import io.papermc.paper.dialog.Dialog;
 import io.papermc.paper.dialog.DialogResponseView;
 import io.papermc.paper.registry.data.dialog.ActionButton;
@@ -28,8 +32,7 @@ import java.util.List;
  * Admin editing of shared points through dialogs. The "[編集]" links in the stand's book and the
  * dialog buttons run server-side callbacks, so there are no edit commands to type or guess.
  */
-final class Editor {
-    private static final String ADMIN_PERMISSION = "simpleteleport.admin";
+public final class Editor {
     /** Shown next to names in the book for admins. */
     static final String EDIT_ICON = "📖";
     private static final ClickCallback.Options BUTTON_OPTIONS = ClickCallback.Options.builder()
@@ -37,19 +40,15 @@ final class Editor {
 
     private final Plugin plugin;
     private final TeleportBooks books;
-    private final TeleportBooks.Teleporter teleporter;
+    private final TeleportBooks.Warp warp;
     private final Requests requests;
     private static final String NEW_GROUP = "new";
 
-    Editor(Plugin plugin, TeleportBooks books, Requests requests, TeleportBooks.Teleporter teleporter) {
+    public Editor(Plugin plugin, TeleportBooks books, Requests requests, TeleportBooks.Warp warp) {
         this.requests = requests;
         this.plugin = plugin;
         this.books = books;
-        this.teleporter = teleporter;
-    }
-
-    static boolean canEdit(Player player) {
-        return player.isOp() || player.hasPermission(ADMIN_PERMISSION);
+        this.warp = warp;
     }
 
     // ---- Links placed in the book
@@ -66,7 +65,7 @@ final class Editor {
         return Component.text(" " + EDIT_ICON, NamedTextColor.DARK_GRAY)
                 .hoverEvent(HoverEvent.showText(Component.text(hover, NamedTextColor.YELLOW)))
                 .clickEvent(ClickEvent.callback(audience -> {
-                    if (audience instanceof Player player && canEdit(player)) {
+                    if (audience instanceof Player player && Perms.isAdmin(player)) {
                         open.accept(player);
                     }
                 }, options -> options.uses(ClickCallback.UNLIMITED_USES).lifetime(Duration.ofMinutes(30))));
@@ -92,7 +91,7 @@ final class Editor {
             if (location == null) {
                 Msg.error(p, "ワールドが見つかりません。");
             } else {
-                teleporter.teleport(p, location, books.pointName(id));
+                warp.teleport(p, location, books.pointName(id));
             }
         }));
         buttons.add(button("位置を現在地に変更", NamedTextColor.YELLOW, "いま立っている場所に置き換えます", (p, view) ->
@@ -182,7 +181,7 @@ final class Editor {
         return Component.text("・申請 " + count, count > 0 ? NamedTextColor.DARK_RED : NamedTextColor.DARK_GRAY)
                 .hoverEvent(HoverEvent.showText(Component.text("登録申請を確認する", NamedTextColor.YELLOW)))
                 .clickEvent(ClickEvent.callback(audience -> {
-                    if (audience instanceof Player player && canEdit(player)) {
+                    if (audience instanceof Player player && Perms.isAdmin(player)) {
                         openReviewList(player);
                     }
                 }, options -> options.uses(ClickCallback.UNLIMITED_USES).lifetime(Duration.ofMinutes(30))));
@@ -267,7 +266,7 @@ final class Editor {
     }
 
     void openRequestForm(Player player) {
-        if (!player.hasPermission("simpleteleport.book.use")) {
+        if (!player.hasPermission(Perms.BOOK_USE)) {
             Msg.error(player, "共有テレポートを使う権限がありません。");
             return;
         }
@@ -296,7 +295,7 @@ final class Editor {
             }
             Msg.ok(p, "「" + group + "」に「" + name + "」を申請しました。管理者の確認をお待ちください。");
             for (Player admin : Bukkit.getOnlinePlayers()) {
-                if (canEdit(admin)) {
+                if (Perms.isAdmin(admin)) {
                     Msg.info(admin, p.getName() + " さんから共有地点の登録申請があります（スタンドの本の「申請」から確認）。");
                 }
             }
@@ -370,7 +369,7 @@ final class Editor {
             if (location == null || location.getWorld() == null) {
                 Msg.error(p, "申請の場所のワールドが見つかりません。");
             } else {
-                teleporter.teleport(p, location, request.name() + "（申請）");
+                warp.teleport(p, location, request.name() + "（申請）");
             }
         }));
         buttons.add(button("却下", NamedTextColor.RED, "この申請を取り下げます", (p, view) ->
@@ -414,7 +413,7 @@ final class Editor {
         return Component.text("・説明書", NamedTextColor.DARK_PURPLE)
                 .hoverEvent(HoverEvent.showText(Component.text("地点の登録方法", NamedTextColor.YELLOW)))
                 .clickEvent(ClickEvent.callback(audience -> {
-                    if (audience instanceof Player player && canEdit(player)) {
+                    if (audience instanceof Player player && Perms.isAdmin(player)) {
                         openGuide(player);
                     }
                 }, options -> options.uses(ClickCallback.UNLIMITED_USES).lifetime(Duration.ofMinutes(30))));
@@ -473,7 +472,7 @@ final class Editor {
                 .tooltip(Component.text(tooltip))
                 .width(150)
                 .action(DialogAction.customClick((view, audience) -> {
-                    if (audience instanceof Player player && canEdit(player)) {
+                    if (audience instanceof Player player && Perms.isAdmin(player)) {
                         action.run(player, view);
                     }
                 }, BUTTON_OPTIONS))
@@ -483,7 +482,7 @@ final class Editor {
     private static DialogInput textInput(String key, String label, String initial) {
         return DialogInput.text(key, Component.text(label))
                 .initial(initial)
-                .maxLength(Simpleteleport.MAX_NAME_LENGTH)
+                .maxLength(Settings.MAX_NAME_LENGTH)
                 .width(250)
                 .build();
     }
@@ -542,7 +541,7 @@ final class Editor {
     private void reopenBook(Player player) {
         // Next tick, so the book opens after the client has closed the dialog.
         Bukkit.getScheduler().runTask(plugin, () -> {
-            var book = books.createIndexBook(canEdit(player), !canEdit(player));
+            var book = books.createIndexBook(Perms.isAdmin(player), !Perms.isAdmin(player));
             if (book != null && player.isOnline()) {
                 player.openBook(book);
             }

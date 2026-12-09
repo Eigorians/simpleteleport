@@ -1,4 +1,4 @@
-package com.alpha6000.simpleteleport;
+package com.alpha6000.simpleteleport.map;
 
 import org.bukkit.plugin.Plugin;
 
@@ -9,17 +9,17 @@ import java.util.List;
  * Which shared-teleport groups are visible on the web map from the start
  * (config: dynmap.shown-groups). Groups not listed start hidden.
  */
-final class MapSettings {
+public final class MapSettings {
     private static final String PATH = "dynmap.shown-groups";
 
     private MapSettings() {
     }
 
-    static boolean shownByDefault(Plugin plugin, String group) {
+    public static boolean shownByDefault(Plugin plugin, String group) {
         return plugin.getConfig().getStringList(PATH).contains(group);
     }
 
-    static void setShownByDefault(Plugin plugin, String group, boolean shown) {
+    public static void setShownByDefault(Plugin plugin, String group, boolean shown) {
         List<String> groups = new ArrayList<>(plugin.getConfig().getStringList(PATH));
         groups.remove(group);
         if (shown) {
@@ -30,7 +30,7 @@ final class MapSettings {
     }
 
     /** Keeps the setting when a group is renamed. */
-    static void renamed(Plugin plugin, String from, String to) {
+    public static void renamed(Plugin plugin, String from, String to) {
         if (shownByDefault(plugin, from)) {
             setShownByDefault(plugin, from, false);
             setShownByDefault(plugin, to, true);

@@ -1,5 +1,8 @@
-package com.alpha6000.simpleteleport;
+package com.alpha6000.simpleteleport.world;
 
+import com.alpha6000.simpleteleport.util.Yamls;
+import com.alpha6000.simpleteleport.util.Perms;
+import com.alpha6000.simpleteleport.util.Msg;
 import io.papermc.paper.dialog.Dialog;
 import io.papermc.paper.dialog.DialogResponseView;
 import io.papermc.paper.registry.data.dialog.ActionButton;
@@ -12,6 +15,7 @@ import io.papermc.paper.registry.data.dialog.type.DialogType;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickCallback;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.World;
@@ -38,7 +42,7 @@ import java.util.function.Consumer;
  * Which worlds allow what, kept in worlds.yml: one entry per world plus a default for worlds
  * that have no entry. Edited with /stp admin world (dialogs) or its subcommands.
  */
-final class WorldRules implements Listener {
+public final class WorldRules implements Listener {
     enum Rule {
         USE("use", "クイックテレポート", "使", "オン", "オフ", true),
         REGISTER("register", "地点の登録", "登", "許可", "禁止", true),
@@ -77,11 +81,11 @@ final class WorldRules implements Listener {
     private static final ClickCallback.Options BUTTON_OPTIONS = ClickCallback.Options.builder()
             .uses(1).lifetime(Duration.ofMinutes(10)).build();
 
-    private final Simpleteleport plugin;
+    private final Plugin plugin;
     private final File file;
     private YamlConfiguration data;
 
-    WorldRules(Simpleteleport plugin) {
+    public WorldRules(Plugin plugin) {
         this.plugin = plugin;
         file = new File(plugin.getDataFolder(), "worlds.yml");
         if (file.exists()) {
@@ -138,9 +142,9 @@ final class WorldRules implements Listener {
         return names.stream().map(name -> name.trim().toLowerCase(Locale.ROOT)).filter(name -> !name.isEmpty()).toList();
     }
 
-    boolean reload() {
+    public boolean reload() {
         try {
-            data = TeleportBooks.loadYaml(file);
+            data = Yamls.load(file);
             addLoadedWorlds();
             return true;
         } catch (IOException | InvalidConfigurationException exception) {
@@ -150,6 +154,16 @@ final class WorldRules implements Listener {
     }
 
     // ---- Lookup
+
+    /** Whether /stp personal teleports work here. */
+    public boolean canUse(World world) {
+        return allowed(world, Rule.USE);
+    }
+
+    /** Whether slots can be registered here. */
+    public boolean canRegister(World world) {
+        return allowed(world, Rule.REGISTER);
+    }
 
     boolean allowed(World world, Rule rule) {
         return allowed(world.getName(), rule);
@@ -227,7 +241,7 @@ final class WorldRules implements Listener {
 
     // ---- Command: /stp admin world [list | set <ワールド> <use|register|all> <allow|deny> | add <ワールド> | remove <ワールド>]
 
-    void command(CommandSender sender, String[] args) {
+    public void command(CommandSender sender, String[] args) {
         String action = args.length < 3 ? "" : args[2].toLowerCase(Locale.ROOT);
         switch (action) {
             case "" -> {
@@ -474,7 +488,7 @@ final class WorldRules implements Listener {
                 .tooltip(tooltip)
                 .width(width)
                 .action(DialogAction.customClick((view, audience) -> {
-                    if (audience instanceof Player player && plugin.hasAdminPermission(player)) {
+                    if (audience instanceof Player player && Perms.isAdmin(player)) {
                         action.run(player, view);
                     }
                 }, BUTTON_OPTIONS))

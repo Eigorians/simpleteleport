@@ -1,5 +1,6 @@
-package com.alpha6000.simpleteleport;
+package com.alpha6000.simpleteleport.map;
 
+import com.alpha6000.simpleteleport.Settings;
 import org.bukkit.entity.Player;
 
 import java.util.regex.Matcher;
@@ -9,7 +10,7 @@ import java.util.regex.Pattern;
  * A web map that can show a custom icon for a shared point (Dynmap, when installed).
  * Kept free of Dynmap classes so callers work without Dynmap.
  */
-interface MapIcons {
+public interface MapIcons {
     /** Only direct images or single-image pages on imgur. */
     Pattern IMGUR = Pattern.compile("^https?://(?:i\\.|www\\.)?imgur\\.com/([A-Za-z0-9]{5,10})(?:\\.(png|jpe?g|gif|webp))?(?:\\?.*)?$",
             Pattern.CASE_INSENSITIVE);

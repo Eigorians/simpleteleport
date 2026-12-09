@@ -1,9 +1,18 @@
-package com.alpha6000.simpleteleport;
+package com.alpha6000.simpleteleport.book;
 
+import com.alpha6000.simpleteleport.Settings;
+import com.alpha6000.simpleteleport.util.Locations;
+import com.alpha6000.simpleteleport.util.Yamls;
+import com.alpha6000.simpleteleport.util.Perms;
+import com.alpha6000.simpleteleport.util.Msg;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.Plugin;
 
 import java.io.File;
@@ -14,7 +23,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 /** Shared-point registration requests from players, kept in requests.yml until an admin decides. */
-final class Requests {
+public final class Requests implements Listener {
     /** Pending requests one player may have at a time, against spam. */
     static final int MAX_PER_PLAYER = 3;
     static final int MAX_COMMENT_LENGTH = 100;
@@ -27,15 +36,15 @@ final class Requests {
     private final File file;
     private YamlConfiguration data;
 
-    Requests(Plugin plugin) {
+    public Requests(Plugin plugin) {
         this.plugin = plugin;
         file = new File(plugin.getDataFolder(), "requests.yml");
         data = YamlConfiguration.loadConfiguration(file);
     }
 
-    boolean reload() {
+    public boolean reload() {
         try {
-            data = TeleportBooks.loadYaml(file);
+            data = Yamls.load(file);
             return true;
         } catch (IOException | InvalidConfigurationException exception) {
             plugin.getLogger().warning("requests.yml の再読み込みに失敗しました: " + exception.getMessage());
@@ -48,8 +57,8 @@ final class Requests {
         if (group.isBlank() || name.isBlank()) {
             return "グループと地点の名前を入力してください。";
         }
-        if (group.length() > Simpleteleport.MAX_NAME_LENGTH || name.length() > Simpleteleport.MAX_NAME_LENGTH) {
-            return "グループと名前は" + Simpleteleport.MAX_NAME_LENGTH + "文字以内にしてください。";
+        if (group.length() > Settings.MAX_NAME_LENGTH || name.length() > Settings.MAX_NAME_LENGTH) {
+            return "グループと名前は" + Settings.MAX_NAME_LENGTH + "文字以内にしてください。";
         }
         if (comment.length() > MAX_COMMENT_LENGTH) {
             return "コメントは" + MAX_COMMENT_LENGTH + "文字以内にしてください。";
@@ -65,7 +74,7 @@ final class Requests {
             yaml.set(id + ".group", group);
             yaml.set(id + ".name", name);
             yaml.set(id + ".comment", comment);
-            yaml.set(id + ".location", Spots.tidy(player.getLocation()));
+            yaml.set(id + ".location", Locations.tidy(player.getLocation()));
         }) ? null : "申請の保存に失敗しました。";
     }
 
@@ -100,6 +109,18 @@ final class Requests {
         return new Request(id, playerId, data.getString(id + ".player-name", "?"),
                 data.getString(id + ".group", ""), data.getString(id + ".name", ""),
                 data.getString(id + ".comment", ""), location);
+    }
+
+    /** Tells admins who join that requests are waiting (a little later, so it is not buried in join messages). */
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            int pending = count();
+            if (pending > 0 && player.isOnline() && Perms.isAdmin(player)) {
+                Msg.info(player, "共有地点の登録申請が " + pending + " 件あります（スタンドの本の「申請」から確認）。");
+            }
+        }, 40L);
     }
 
     int count() {

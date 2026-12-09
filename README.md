@@ -92,3 +92,20 @@
 
 `build/libs/` に jar ができます。`build.gradle.kts` の `serverPluginsDir` にあるサーバーには、
 その `plugins/update/` にも自動でコピーされ、次の再起動で入れ替わります。
+
+## ソースの構成
+
+`src/main/java/com/alpha6000/simpleteleport/`
+
+| パッケージ | 中身 |
+|---|---|
+| （直下） | `Simpleteleport`（各部品を作ってつなぐだけ）、`Settings`（config.yml の値）、`LegacyItems`（廃止アイテムの回収） |
+| `command` | `/stp`（`StpCommand`）と `/stp admin`（`AdminCommand`） |
+| `teleport` | テレポート本体（待機・クールダウン・キャンセル）の `Teleporter` と、演出の `TeleportEffects` |
+| `data` | data.yml の読み書き（`DataStore`）、個人スロット（`PlayerSlots`）、ロビーとイベント地（`Places`） |
+| `menu` | `/stp` のチェストメニュー（`PersonalMenu`） |
+| `book` | 共有テレポートの本（`TeleportBooks`）、編集ダイアログ（`Editor`）、登録申請（`Requests`）、共有テレポート台（`Stands`） |
+| `point` | 共有地点の紫の円（`PointCircles`）とクリックできる当たり判定（`PointMarkers`） |
+| `map` | Dynmap 連携（`DynmapBridge` など） |
+| `world` | ワールドごとの設定（`WorldRules`）と奈落救済（`VoidRescue`） |
+| `util` | メッセージ、権限、引数の解析などの共通処理 |

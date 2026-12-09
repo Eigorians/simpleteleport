@@ -1,4 +1,4 @@
-package com.alpha6000.simpleteleport;
+package com.alpha6000.simpleteleport.teleport;
 
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
@@ -22,7 +22,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 /** Sounds, particles and the countdown bar around a teleport. */
-final class TeleportEffects {
+public final class TeleportEffects {
     private TeleportEffects() {
     }
 

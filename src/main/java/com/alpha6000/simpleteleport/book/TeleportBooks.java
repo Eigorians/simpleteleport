@@ -1,10 +1,17 @@
-package com.alpha6000.simpleteleport;
+package com.alpha6000.simpleteleport.book;
 
+import com.alpha6000.simpleteleport.Settings;
+import com.alpha6000.simpleteleport.util.Locations;
+import com.alpha6000.simpleteleport.util.Yamls;
+import com.alpha6000.simpleteleport.util.Args;
+import com.alpha6000.simpleteleport.util.Perms;
+import com.alpha6000.simpleteleport.util.Msg;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -25,19 +32,19 @@ import java.util.Objects;
 import java.util.UUID;
 
 /** Shared destinations use opaque IDs so names never become YAML paths or commands. */
-final class TeleportBooks {
-    private final Simpleteleport plugin;
+public final class TeleportBooks {
+    private final Plugin plugin;
     private final File file;
     private YamlConfiguration data;
     private Editor editor;
 
-    TeleportBooks(Simpleteleport plugin) {
+    public TeleportBooks(Plugin plugin) {
         this.plugin = plugin;
         file = new File(plugin.getDataFolder(), "books.yml");
         data = YamlConfiguration.loadConfiguration(file);
     }
 
-    void setEditor(Editor editor) {
+    public void setEditor(Editor editor) {
         this.editor = editor;
     }
 
@@ -46,9 +53,9 @@ final class TeleportBooks {
     }
 
     /** Re-reads books.yml; keeps the current data if the file cannot be parsed. */
-    boolean reload() {
+    public boolean reload() {
         try {
-            data = loadYaml(file);
+            data = Yamls.load(file);
             return true;
         } catch (IOException | InvalidConfigurationException exception) {
             plugin.getLogger().warning("books.yml の再読み込みに失敗しました: " + exception.getMessage());
@@ -60,19 +67,11 @@ final class TeleportBooks {
      * Unlike YamlConfiguration.loadConfiguration, fails on a broken file instead of returning
      * an empty config that a later save would write over the user's data.
      */
-    static YamlConfiguration loadYaml(File file) throws IOException, InvalidConfigurationException {
-        YamlConfiguration yaml = new YamlConfiguration();
-        if (file.exists()) {
-            yaml.load(file);
-        }
-        return yaml;
-    }
-
 
     /** /stp admin point add|remove|list ... */
-    void point(CommandSender sender, String[] args) {
+    public void point(CommandSender sender, String[] args) {
         String action = args.length < 3 ? "" : args[2].toLowerCase(Locale.ROOT);
-        List<String> values = parseArguments(args, 3);
+        List<String> values = Args.parse(args, 3);
         if (values == null) {
             Msg.error(sender, "引用符 \" が閉じられていません。");
             return;
@@ -96,9 +95,9 @@ final class TeleportBooks {
         }
         String group = values.get(0);
         String name = String.join(" ", values.subList(1, values.size()));
-        if (group.isBlank() || group.length() > Simpleteleport.MAX_NAME_LENGTH
-                || name.length() > Simpleteleport.MAX_NAME_LENGTH) {
-            Msg.error(sender, "グループ名と名前は" + Simpleteleport.MAX_NAME_LENGTH + "文字以内で指定してください。");
+        if (group.isBlank() || group.length() > Settings.MAX_NAME_LENGTH
+                || name.length() > Settings.MAX_NAME_LENGTH) {
+            Msg.error(sender, "グループ名と名前は" + Settings.MAX_NAME_LENGTH + "文字以内で指定してください。");
             return;
         }
         String existing = find(group, name);
@@ -107,7 +106,7 @@ final class TeleportBooks {
         boolean saved = update(yaml -> {
             yaml.set(id + ".name", name);
             yaml.set(id + ".group", group);
-            yaml.set(id + ".location", Spots.tidy(player.getLocation()));
+            yaml.set(id + ".location", Locations.tidy(player.getLocation()));
             if (existing == null) {
                 yaml.set(id + ".creator", player.getName());
             }
@@ -155,11 +154,11 @@ final class TeleportBooks {
         }
     }
 
-    List<String> pointIds() {
+    public List<String> pointIds() {
         return ids();
     }
 
-    String describe(String id) {
+    public String describe(String id) {
         try {
             Location location = data.getLocation(id + ".location");
             if (location != null && location.getWorld() != null) {
@@ -173,12 +172,12 @@ final class TeleportBooks {
     }
 
     /** /stp admin book [グループ]: without a group, the all-groups book with a table of contents. */
-    void book(CommandSender sender, String[] args) {
+    public void book(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) {
             Msg.error(sender, "プレイヤーから実行してください。");
             return;
         }
-        List<String> values = parseArguments(args, 2);
+        List<String> values = Args.parse(args, 2);
         if (values == null) {
             Msg.error(sender, "引用符 \" が閉じられていません。");
             return;
@@ -223,8 +222,8 @@ final class TeleportBooks {
      * @param requestable player view: a link to request a new point
      */
     /** Opens the table of contents for the player: editable for admins, with the request link for others. */
-    void openIndexFor(Player player) {
-        boolean editable = Editor.canEdit(player);
+    public void openIndexFor(Player player) {
+        boolean editable = Perms.isAdmin(player);
         ItemStack book = createIndexBook(editable, !editable);
         if (book != null) {
             player.openBook(book);
@@ -389,12 +388,12 @@ final class TeleportBooks {
                 .findFirst().orElse(null);
     }
 
-    List<String> groups() {
+    public List<String> groups() {
         return ids().stream().map(id -> data.getString(id + ".group")).filter(Objects::nonNull)
                 .distinct().sorted().toList();
     }
 
-    List<String> names(String group) {
+    public List<String> names(String group) {
         return idsIn(group).stream().map(id -> data.getString(id + ".name")).filter(Objects::nonNull).toList();
     }
 
@@ -404,16 +403,16 @@ final class TeleportBooks {
 
     // ---- Editing, used by the edit dialogs. Methods returning String give an error message, or null on success.
 
-    boolean exists(String id) {
+    public boolean exists(String id) {
         return data.isConfigurationSection(id);
     }
 
-    String pointName(String id) {
+    public String pointName(String id) {
         return data.getString(id + ".name", "地点");
     }
 
     /** Who registered the point, or null for points made before this was recorded. */
-    String pointCreator(String id) {
+    public String pointCreator(String id) {
         return data.getString(id + ".creator");
     }
 
@@ -423,12 +422,12 @@ final class TeleportBooks {
                 : Component.text("\n制作者: " + creator, NamedTextColor.GRAY);
     }
 
-    String pointGroup(String id) {
+    public String pointGroup(String id) {
         return data.getString(id + ".group", "");
     }
 
     /** Null if the point is missing or its world is not loaded. */
-    Location pointLocation(String id) {
+    public Location pointLocation(String id) {
         try {
             Location location = data.getLocation(id + ".location");
             return location != null && location.getWorld() != null ? location : null;
@@ -438,7 +437,7 @@ final class TeleportBooks {
     }
 
     /** Locations of every shared point whose world is loaded. */
-    List<Location> pointLocations() {
+    public List<Location> pointLocations() {
         List<Location> locations = new ArrayList<>();
         for (String id : ids()) {
             Location location = pointLocation(id);
@@ -476,23 +475,23 @@ final class TeleportBooks {
         return update(yaml -> {
             yaml.set(id + ".name", name);
             yaml.set(id + ".group", group);
-            yaml.set(id + ".location", Spots.tidy(location));
+            yaml.set(id + ".location", Locations.tidy(location));
             yaml.set(id + ".creator", creator);
         }) ? null : SAVE_FAILED;
     }
 
     String setPointLocation(String id, Location location) {
-        return update(yaml -> yaml.set(id + ".location", Spots.tidy(location))) ? null : SAVE_FAILED;
+        return update(yaml -> yaml.set(id + ".location", Locations.tidy(location))) ? null : SAVE_FAILED;
     }
 
     /** The image URL (imgur) shown as this point's map icon, or null. */
-    String pointIconUrl(String id) {
+    public String pointIconUrl(String id) {
         String url = data.getString(id + ".icon-url");
         return url == null || url.isBlank() ? null : url;
     }
 
     /** Sets or (with null) clears the map icon URL; returns an error message or null. */
-    String setPointIconUrl(String id, String url) {
+    public String setPointIconUrl(String id, String url) {
         return update(yaml -> yaml.set(id + ".icon-url", url)) ? null : SAVE_FAILED;
     }
 
@@ -553,8 +552,8 @@ final class TeleportBooks {
         if (group == null || name == null || group.isBlank() || name.isBlank()) {
             return "グループ名と名前を入力してください。";
         }
-        if (group.length() > Simpleteleport.MAX_NAME_LENGTH || name.length() > Simpleteleport.MAX_NAME_LENGTH) {
-            return "グループ名と名前は" + Simpleteleport.MAX_NAME_LENGTH + "文字以内にしてください。";
+        if (group.length() > Settings.MAX_NAME_LENGTH || name.length() > Settings.MAX_NAME_LENGTH) {
+            return "グループ名と名前は" + Settings.MAX_NAME_LENGTH + "文字以内にしてください。";
         }
         return null;
     }
@@ -570,8 +569,8 @@ final class TeleportBooks {
                 : label.substring(0, label.offsetByCodePoints(0, max - 1)) + "…";
     }
 
-    boolean teleport(Player player, String[] args, Teleporter teleporter) {
-        if (!player.hasPermission("simpleteleport.book.use")) {
+    public boolean teleport(Player player, String[] args, Warp warp) {
+        if (!player.hasPermission(Perms.BOOK_USE)) {
             Msg.error(player, "共通地点へ移動する権限がありません。");
             return true;
         }
@@ -589,7 +588,7 @@ final class TeleportBooks {
             Msg.error(player, "登録地点またはワールドが見つかりません。");
             return true;
         }
-        teleporter.teleport(player, location, entry.getString("name", "共通地点"));
+        warp.teleport(player, location, entry.getString("name", "共通地点"));
         return true;
     }
 
@@ -598,41 +597,8 @@ final class TeleportBooks {
     }
 
 
-    static List<String> parseArguments(String[] args) {
-        return parseArguments(args, 2);
-    }
-
-    static List<String> parseArguments(String[] args, int start) {
-        String input = String.join(" ", java.util.Arrays.copyOfRange(args, start, args.length));
-        List<String> result = new ArrayList<>();
-        StringBuilder value = new StringBuilder();
-        char quote = 0;
-        boolean started = false;
-        for (char c : input.toCharArray()) {
-            if (quote != 0) {
-                if (c == quote) quote = 0;
-                else value.append(c);
-            } else if (c == '"' || c == '\'') {
-                quote = c;
-                started = true;
-            } else if (Character.isWhitespace(c)) {
-                if (started) {
-                    result.add(value.toString());
-                    value.setLength(0);
-                    started = false;
-                }
-            } else {
-                started = true;
-                value.append(c);
-            }
-        }
-        if (quote != 0) return null;
-        if (started) result.add(value.toString());
-        return result;
-    }
-
     @FunctionalInterface
-    interface Teleporter {
+    public interface Warp {
         void teleport(Player player, Location location, String name);
     }
 }

@@ -1,5 +1,6 @@
 package com.alpha6000.simpleteleport;
 
+import com.alpha6000.simpleteleport.util.Msg;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -14,10 +15,10 @@ import org.bukkit.plugin.Plugin;
  * Quick teleport items were removed in 2.0. Any still around are taken away: from the
  * inventory and ender chest on join, and from the hand when someone tries to use one.
  */
-final class LegacyItems implements Listener {
+public final class LegacyItems implements Listener {
     private final NamespacedKey quickSlotKey;
 
-    LegacyItems(Plugin plugin) {
+    public LegacyItems(Plugin plugin) {
         quickSlotKey = new NamespacedKey(plugin, "quick_slot");
     }
 

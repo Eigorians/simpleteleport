@@ -1,5 +1,14 @@
-package com.alpha6000.simpleteleport;
+package com.alpha6000.simpleteleport.menu;
 
+import com.alpha6000.simpleteleport.Settings;
+import com.alpha6000.simpleteleport.book.TeleportBooks;
+import com.alpha6000.simpleteleport.data.Places;
+import com.alpha6000.simpleteleport.data.PlayerSlots;
+import com.alpha6000.simpleteleport.teleport.Teleporter;
+import com.alpha6000.simpleteleport.util.Msg;
+import com.alpha6000.simpleteleport.util.Perms;
+import com.alpha6000.simpleteleport.world.WorldRules;
+import org.bukkit.plugin.Plugin;
 import io.papermc.paper.dialog.Dialog;
 import io.papermc.paper.dialog.DialogResponseView;
 import io.papermc.paper.registry.data.dialog.ActionButton;
@@ -49,7 +58,7 @@ import java.util.UUID;
  * ▪ ▪ ▪ ▪ [?] ▪ ▪ ▪ [×]
  * </pre>
  */
-final class PersonalMenu implements Listener {
+public final class PersonalMenu implements Listener {
     private static final int SIZE = 54;
     private static final int HEAD = 4;
     private static final int SPAWN = 9;
@@ -82,15 +91,28 @@ final class PersonalMenu implements Listener {
     private record IconChoice(String id, String label, Material material) {
     }
 
-    private final Simpleteleport plugin;
+    private final Plugin plugin;
+    private final Settings settings;
+    private final PlayerSlots slots;
+    private final Places places;
+    private final Teleporter teleporter;
+    private final WorldRules worldRules;
+    private final TeleportBooks books;
 
-    PersonalMenu(Simpleteleport plugin) {
+    public PersonalMenu(Plugin plugin, Settings settings, PlayerSlots slots, Places places, Teleporter teleporter,
+                        WorldRules worldRules, TeleportBooks books) {
         this.plugin = plugin;
+        this.settings = settings;
+        this.slots = slots;
+        this.places = places;
+        this.teleporter = teleporter;
+        this.worldRules = worldRules;
+        this.books = books;
     }
 
     // ---- Chest menu
 
-    void open(Player viewer, UUID ownerId, String ownerName, boolean adminView) {
+    public void open(Player viewer, UUID ownerId, String ownerName, boolean adminView) {
         Holder holder = new Holder(ownerId, ownerName, adminView);
         String title = adminView ? ownerName + " のテレポート（管理）" : "テレポート";
         Inventory inventory = Bukkit.createInventory(holder, SIZE, Component.text(title, NamedTextColor.DARK_AQUA));
@@ -115,7 +137,7 @@ final class PersonalMenu implements Listener {
                 hint("クリック", "本を開く")));
         shared.editMeta(meta -> meta.setEnchantmentGlintOverride(true));
         inventory.setItem(SHARED, shared);
-        for (int slot = 1; slot <= Simpleteleport.MAX_TELEPORT_SLOTS; slot++) {
+        for (int slot = 1; slot <= Settings.MAX_TELEPORT_SLOTS; slot++) {
             inventory.setItem(slotIndex(slot), slotItem(viewer, ownerId, slot));
         }
         inventory.setItem(HELP, item(Material.KNOWLEDGE_BOOK, Component.text("使い方", NamedTextColor.YELLOW), List.of(
@@ -137,19 +159,19 @@ final class PersonalMenu implements Listener {
         meta.displayName(plain(ownerName + " のテレポート", NamedTextColor.GOLD).decoration(TextDecoration.BOLD, true));
 
         int used = 0;
-        for (int slot = 1; slot <= plugin.slotCount(); slot++) {
-            if (plugin.isSlotRegistered(ownerId, slot)) {
+        for (int slot = 1; slot <= settings.slotCount(); slot++) {
+            if (slots.isRegistered(ownerId, slot)) {
                 used++;
             }
         }
-        long cooldown = plugin.cooldownRemainingSeconds(viewer.getUniqueId());
+        long cooldown = teleporter.cooldownRemainingSeconds(viewer.getUniqueId());
         List<Component> lore = new ArrayList<>();
-        lore.add(info("登録", used + " / " + plugin.slotCount()));
+        lore.add(info("登録", used + " / " + settings.slotCount()));
         lore.add(cooldown > 0
                 ? plain("次のテレポートまで: あと " + cooldown + " 秒", NamedTextColor.RED)
                 : plain("テレポート: いつでもOK", NamedTextColor.GREEN));
-        if (plugin.warmupSeconds() > 0) {
-            lore.add(info("待機時間", plugin.warmupSeconds() + " 秒（ダメージでキャンセル）"));
+        if (settings.warmupSeconds() > 0) {
+            lore.add(info("待機時間", settings.warmupSeconds() + " 秒（ダメージでキャンセル）"));
         }
         meta.lore(lore);
         head.setItemMeta(meta);
@@ -157,7 +179,7 @@ final class PersonalMenu implements Listener {
     }
 
     private ItemStack spawnItem(Player viewer) {
-        Location spawn = plugin.initialSpawnLocation();
+        Location spawn = Teleporter.initialSpawn();
         List<Component> lore = new ArrayList<>(describe(viewer, spawn));
         lore.add(gray(""));
         lore.add(hint("クリック", "テレポート"));
@@ -165,8 +187,8 @@ final class PersonalMenu implements Listener {
     }
 
     private ItemStack lobbyItem(Player viewer) {
-        boolean admin = plugin.hasAdminPermission(viewer);
-        Location lobby = plugin.lobbyLocation();
+        boolean admin = Perms.isAdmin(viewer);
+        Location lobby = places.lobby();
         if (lobby == null) {
             List<Component> lore = new ArrayList<>(List.of(gray("運営が設定するとここから行けます")));
             if (admin) {
@@ -186,8 +208,8 @@ final class PersonalMenu implements Listener {
     }
 
     private ItemStack eventItem(Player viewer) {
-        boolean admin = plugin.hasAdminPermission(viewer);
-        Simpleteleport.EventSpot event = plugin.activeEvent();
+        boolean admin = Perms.isAdmin(viewer);
+        Places.EventSpot event = places.activeEvent();
         if (event == null) {
             List<Component> lore = new ArrayList<>(List.of(gray("開催中のイベントはありません")));
             if (admin) {
@@ -197,7 +219,7 @@ final class PersonalMenu implements Listener {
             return item(Material.GRAY_DYE, plain("イベント（なし）", NamedTextColor.GRAY), lore);
         }
         List<Component> lore = new ArrayList<>();
-        lore.add(info("期限", Simpleteleport.formatDay(event.lastDay()) + "まで"));
+        lore.add(info("期限", Places.formatDay(event.lastDay()) + "まで"));
         lore.addAll(describe(viewer, event.location()));
         lore.add(gray("どのワールドからでも使えます"));
         lore.add(gray(""));
@@ -212,18 +234,18 @@ final class PersonalMenu implements Listener {
 
     /** OP: set the event at the current location for a number of days, or end it. */
     private void openEventDialog(Player player, Holder holder) {
-        Simpleteleport.EventSpot current = plugin.storedEvent();
-        boolean active = plugin.activeEvent() != null;
+        Places.EventSpot current = places.storedEvent();
+        boolean active = places.activeEvent() != null;
         String status = current == null ? "イベント地は設定されていません。"
-                : (active ? "開催中: " : "期限切れ: ") + current.name() + "（" + Simpleteleport.formatDay(current.lastDay()) + "まで）";
+                : (active ? "開催中: " : "期限切れ: ") + current.name() + "（" + Places.formatDay(current.lastDay()) + "まで）";
 
         List<DialogInput> inputs = List.of(
                 DialogInput.text("event_name", Component.text("イベント名"))
                         .initial(current == null ? "" : current.name())
-                        .maxLength(Simpleteleport.MAX_NAME_LENGTH)
+                        .maxLength(Settings.MAX_NAME_LENGTH)
                         .width(250)
                         .build(),
-                DialogInput.numberRange("days", Component.text("期間（今日から何日）"), 1, Simpleteleport.MAX_EVENT_DAYS)
+                DialogInput.numberRange("days", Component.text("期間（今日から何日）"), 1, Places.MAX_EVENT_DAYS)
                         .step(1f)
                         .initial(7f)
                         .width(250)
@@ -234,14 +256,14 @@ final class PersonalMenu implements Listener {
         buttons.add(button("現在地に設定", NamedTextColor.GREEN, "いま立っている場所をイベント地にします", (p, view) -> {
             Float days = view.getFloat("days");
             String name = view.getText("event_name");
-            Simpleteleport.EventSpot event = plugin.setEvent(name, p.getLocation(), days == null ? 7 : Math.round(days));
-            Msg.ok(p, "イベント地「" + event.name() + "」を現在地に設定しました（" + Simpleteleport.formatDay(event.lastDay()) + "まで）。");
+            Places.EventSpot event = places.setEvent(name, p.getLocation(), days == null ? 7 : Math.round(days));
+            Msg.ok(p, "イベント地「" + event.name() + "」を現在地に設定しました（" + Places.formatDay(event.lastDay()) + "まで）。");
             reopen(p, holder);
         }));
         if (current != null) {
             buttons.add(button("イベントを終了", NamedTextColor.RED, "イベント地を消します", (p, view) ->
                     confirm(p, "イベント地「" + current.name() + "」を終了しますか？", () -> {
-                        plugin.clearEvent();
+                        places.clearEvent();
                         Msg.ok(p, "イベント地を終了しました。");
                         reopen(p, holder);
                     }, () -> openEventDialog(p, holder))));
@@ -268,15 +290,15 @@ final class PersonalMenu implements Listener {
     }
 
     private ItemStack slotItem(Player viewer, UUID ownerId, int slot) {
-        if (slot > plugin.slotCount()) {
+        if (slot > settings.slotCount()) {
             return filler(Material.GRAY_STAINED_GLASS_PANE);
         }
 
-        Simpleteleport.TeleportEntry entry = plugin.loadTeleportSlot(ownerId, slot);
-        if (entry == null && plugin.isSlotRegistered(ownerId, slot)) {
-            ItemStack missing = item(Material.BARRIER, plain(plugin.storedSlotName(ownerId, slot), NamedTextColor.RED), List.of(
+        PlayerSlots.TeleportEntry entry = slots.load(ownerId, slot);
+        if (entry == null && slots.isRegistered(ownerId, slot)) {
+            ItemStack missing = item(Material.BARRIER, plain(slots.storedName(ownerId, slot), NamedTextColor.RED), List.of(
                     gray("スロット " + slot),
-                    plain("ワールドが見つかりません: " + plugin.storedSlotWorld(ownerId, slot), NamedTextColor.RED),
+                    plain("ワールドが見つかりません: " + slots.storedWorld(ownerId, slot), NamedTextColor.RED),
                     gray(""),
                     hint("右クリック", "編集・削除")));
             missing.setAmount(slot);
@@ -327,11 +349,11 @@ final class PersonalMenu implements Listener {
     }
 
     private Material iconFor(UUID ownerId, int slot, Location location) {
-        Material chosen = plugin.slotIcon(ownerId, slot);
+        Material chosen = slots.icon(ownerId, slot);
         if (chosen != null) {
             return chosen;
         }
-        Material ground = plugin.slotGround(ownerId, slot);
+        Material ground = slots.ground(ownerId, slot);
         if (ground != null) {
             return ground;
         }
@@ -354,9 +376,9 @@ final class PersonalMenu implements Listener {
 
         int index = event.getRawSlot();
         boolean right = event.isRightClick();
-        boolean adminBypass = holder.adminView && plugin.hasAdminPermission(player);
+        boolean adminBypass = holder.adminView && Perms.isAdmin(player);
         boolean personal = index == SPAWN || index == HOME || slotAt(index) > 0;
-        if (personal && !adminBypass && !plugin.isUsableWorld(player.getWorld())) {
+        if (personal && !adminBypass && !worldRules.canUse(player.getWorld())) {
             Msg.error(player, "このワールドでは個人テレポートを使えません（共有テレポートは使えます）。");
             return;
         }
@@ -364,28 +386,28 @@ final class PersonalMenu implements Listener {
         if (index == CLOSE) {
             player.closeInventory();
         } else if (index == LOBBY) {
-            if (right && plugin.hasAdminPermission(player)) {
-                Location lobby = plugin.setLobby(player.getLocation());
+            if (right && Perms.isAdmin(player)) {
+                Location lobby = places.setLobby(player.getLocation());
                 Msg.ok(player, "ロビーを現在地に設定しました（" + lobby.getWorld().getName() + " x:" + lobby.getBlockX()
                         + " y:" + lobby.getBlockY() + " z:" + lobby.getBlockZ() + "）。");
                 reopen(player, holder);
             } else {
                 player.closeInventory();
-                plugin.teleportToLobby(player);
+                teleporter.toLobby(player);
             }
         } else if (index == EVENT) {
-            if (right && plugin.hasAdminPermission(player)) {
+            if (right && Perms.isAdmin(player)) {
                 openEventDialog(player, holder);
             } else {
                 player.closeInventory();
-                plugin.teleportToEvent(player);
+                teleporter.toEvent(player);
             }
         } else if (index == SHARED) {
             player.closeInventory();
-            if (!player.hasPermission("simpleteleport.book.use")) {
+            if (!player.hasPermission(Perms.BOOK_USE)) {
                 Msg.error(player, "共有テレポートを使う権限がありません。");
             } else {
-                plugin.teleportBooks().openIndexFor(player);
+                books.openIndexFor(player);
             }
         } else if (index == HELP) {
             player.closeInventory();
@@ -393,9 +415,9 @@ final class PersonalMenu implements Listener {
         } else if (index == SPAWN || index == HOME) {
             player.closeInventory();
             if (index == SPAWN) {
-                plugin.requestTeleport(player, plugin.initialSpawnLocation(), "初期スポーン");
+                teleporter.toSpawn(player);
             } else {
-                plugin.teleportToRespawn(player);
+                teleporter.toRespawn(player);
             }
         } else if (slotAt(index) > 0) {
             clickSlot(player, holder, slotAt(index), right);
@@ -410,17 +432,17 @@ final class PersonalMenu implements Listener {
     /** The slot number at an inventory index, or 0. */
     private static int slotAt(int index) {
         int offset = index - FIRST_SLOT;
-        if (offset < 0 || offset % 2 != 0 || offset / 2 >= Simpleteleport.MAX_TELEPORT_SLOTS) {
+        if (offset < 0 || offset % 2 != 0 || offset / 2 >= Settings.MAX_TELEPORT_SLOTS) {
             return 0;
         }
         return offset / 2 + 1;
     }
 
     private void clickSlot(Player player, Holder holder, int slot, boolean right) {
-        if (slot > plugin.slotCount()) {
+        if (slot > settings.slotCount()) {
             return;
         }
-        if (!plugin.isSlotRegistered(holder.ownerId, slot)) {
+        if (!slots.isRegistered(holder.ownerId, slot)) {
             openRegister(player, holder, slot);
             return;
         }
@@ -428,13 +450,13 @@ final class PersonalMenu implements Listener {
             openSlot(player, holder, slot);
             return;
         }
-        Simpleteleport.TeleportEntry entry = plugin.loadTeleportSlot(holder.ownerId, slot);
+        PlayerSlots.TeleportEntry entry = slots.load(holder.ownerId, slot);
         if (entry == null) {
             Msg.error(player, "このスロットのワールドが見つかりません。右クリックで編集できます。");
             return;
         }
         player.closeInventory();
-        plugin.requestTeleport(player, entry.location(), entry.name());
+        teleporter.request(player, entry.location(), entry.name());
     }
 
     @EventHandler
@@ -447,7 +469,7 @@ final class PersonalMenu implements Listener {
     // ---- Dialogs
 
     private void openRegister(Player player, Holder holder, int slot) {
-        if (!plugin.isDestinationWorld(player.getWorld())) {
+        if (!worldRules.canRegister(player.getWorld())) {
             Msg.error(player, "このワールドはテレポート先として登録できません。");
             return;
         }
@@ -456,11 +478,11 @@ final class PersonalMenu implements Listener {
             if (name.isEmpty()) {
                 name = "登録地点 " + slot;
             }
-            if (!plugin.isDestinationWorld(p.getWorld())) {
+            if (!worldRules.canRegister(p.getWorld())) {
                 Msg.error(p, "このワールドはテレポート先として登録できません。");
             } else {
-                plugin.saveTeleportSlot(holder.ownerId, holder.ownerName, slot, name, p.getLocation());
-                plugin.setSlotIcon(holder.ownerId, slot, iconChoice(view));
+                slots.save(holder.ownerId, holder.ownerName, slot, name, p.getLocation());
+                slots.setIcon(holder.ownerId, slot, iconChoice(view));
                 Msg.ok(p, "スロット " + slot + " に「" + name + "」を登録しました。");
                 p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 1.4f);
             }
@@ -474,8 +496,8 @@ final class PersonalMenu implements Listener {
     }
 
     private void openSlot(Player player, Holder holder, int slot) {
-        String name = plugin.storedSlotName(holder.ownerId, slot);
-        Simpleteleport.TeleportEntry entry = plugin.loadTeleportSlot(holder.ownerId, slot);
+        String name = slots.storedName(holder.ownerId, slot);
+        PlayerSlots.TeleportEntry entry = slots.load(holder.ownerId, slot);
         boolean own = player.getUniqueId().equals(holder.ownerId);
 
         List<ActionButton> buttons = new ArrayList<>();
@@ -484,17 +506,17 @@ final class PersonalMenu implements Listener {
             if (renamed.isEmpty()) {
                 Msg.error(p, "名前を入力してください。");
             } else {
-                plugin.renameTeleportSlot(holder.ownerId, slot, renamed);
-                plugin.setSlotIcon(holder.ownerId, slot, iconChoice(view));
+                slots.rename(holder.ownerId, slot, renamed);
+                slots.setIcon(holder.ownerId, slot, iconChoice(view));
                 Msg.ok(p, "スロット " + slot + " を「" + renamed + "」にしました。");
             }
             reopen(p, holder);
         }));
         buttons.add(button("現在地で上書き", NamedTextColor.YELLOW, "位置をいま立っている場所に変更", (p, view) -> {
-            if (!plugin.isDestinationWorld(p.getWorld())) {
+            if (!worldRules.canRegister(p.getWorld())) {
                 Msg.error(p, "このワールドはテレポート先として登録できません。");
             } else {
-                plugin.saveTeleportSlot(holder.ownerId, holder.ownerName, slot, plugin.storedSlotName(holder.ownerId, slot),
+                slots.save(holder.ownerId, holder.ownerName, slot, slots.storedName(holder.ownerId, slot),
                         p.getLocation());
                 Msg.ok(p, "スロット " + slot + " の位置を現在地に変更しました。");
             }
@@ -502,21 +524,21 @@ final class PersonalMenu implements Listener {
         }));
         if (entry != null) {
             buttons.add(button("テレポート", NamedTextColor.AQUA, "この場所へ移動", (p, view) ->
-                    plugin.requestTeleport(p, entry.location(), entry.name())));
+                    teleporter.request(p, entry.location(), entry.name())));
         }
         buttons.add(button("削除", NamedTextColor.RED, "このスロットを空にします", (p, view) ->
                 confirm(p, "スロット " + slot + "「" + name + "」を削除しますか？", () -> {
-                    plugin.deleteTeleportSlot(holder.ownerId, slot);
+                    slots.delete(holder.ownerId, slot);
                     Msg.warn(p, "スロット " + slot + "「" + name + "」を削除しました。");
                     reopen(p, holder);
                 }, () -> openSlot(p, holder, slot))));
 
         Component where = entry == null
-                ? plain("ワールドが見つかりません: " + plugin.storedSlotWorld(holder.ownerId, slot), NamedTextColor.RED)
+                ? plain("ワールドが見つかりません: " + slots.storedWorld(holder.ownerId, slot), NamedTextColor.RED)
                 : describeLine(player, entry.location(), "位置");
         show(player, holder, "スロット " + slot + " の編集",
                 List.of(DialogBody.plainMessage(where)),
-                List.of(nameInput(name), iconInput(plugin.slotIcon(holder.ownerId, slot))),
+                List.of(nameInput(name), iconInput(slots.icon(holder.ownerId, slot))),
                 buttons);
     }
 
@@ -534,7 +556,7 @@ final class PersonalMenu implements Listener {
     private static DialogInput nameInput(String initial) {
         return DialogInput.text("name", Component.text("名前"))
                 .initial(initial)
-                .maxLength(Simpleteleport.MAX_NAME_LENGTH)
+                .maxLength(Settings.MAX_NAME_LENGTH)
                 .width(250)
                 .build();
     }
