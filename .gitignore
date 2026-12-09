@@ -1,0 +1,5 @@
+# プロジェクトの除外パス
+/.gradle/
+/build/
+.idea/
+/run/

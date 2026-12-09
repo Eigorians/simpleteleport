@@ -1,0 +1,21 @@
+name: simpleteleport
+version: '${version}'
+
+main: com.alpha6000.simpleteleport.Simpleteleport
+api-version: '26.3'
+load: POSTWORLD
+softdepend: [dynmap]
+commands:
+  stp:
+    description: Simple Teleport のGUIとテレポート機能を使用します。
+    usage: /stp
+    aliases:
+      - simpleteleport
+permissions:
+  simpleteleport.admin:
+    description: Simple Teleport の管理者コマンドを使用できます。
+    default: op
+
+  simpleteleport.book.use:
+    description: テレポート本と共有テレポート台から共有地点へ移動できます。
+    default: true
