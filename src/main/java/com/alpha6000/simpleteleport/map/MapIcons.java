@@ -24,6 +24,10 @@ public interface MapIcons {
     /** Settings were reloaded: rebuild every custom icon. */
     void reloadIcons();
 
+    /** On disable: stop listening to the map and drop everything loaded. */
+    default void stop() {
+    }
+
     /**
      * A direct i.imgur.com image URL for what the player typed, or null if it is not an imgur
      * image. Page links become the image link; webp and missing extensions are asked for as PNG.

@@ -8,9 +8,15 @@ import com.alpha6000.simpleteleport.command.AdminCommand;
 import com.alpha6000.simpleteleport.command.StpCommand;
 import com.alpha6000.simpleteleport.data.DataStore;
 import com.alpha6000.simpleteleport.data.Places;
+import com.alpha6000.simpleteleport.data.PlayerEffects;
+import com.alpha6000.simpleteleport.effect.EffectCatalog;
+import com.alpha6000.simpleteleport.effect.Effects;
+import com.alpha6000.simpleteleport.effect.VaultWallet;
+import com.alpha6000.simpleteleport.effect.Wallet;
 import com.alpha6000.simpleteleport.data.PlayerSlots;
 import com.alpha6000.simpleteleport.map.DynmapBridge;
 import com.alpha6000.simpleteleport.map.MapIcons;
+import com.alpha6000.simpleteleport.menu.EffectShop;
 import com.alpha6000.simpleteleport.menu.PersonalMenu;
 import com.alpha6000.simpleteleport.point.PointCircles;
 import com.alpha6000.simpleteleport.point.PointMarkers;
@@ -35,6 +41,7 @@ public final class Simpleteleport extends JavaPlugin {
     private TeleportBooks books;
     private Requests requests;
     private Teleporter teleporter;
+    private Effects effects;
     private PointMarkers pointMarkers;
     /** Dynmap, when installed; null otherwise. */
     private MapIcons mapIcons;
@@ -48,7 +55,11 @@ public final class Simpleteleport extends JavaPlugin {
         slots = new PlayerSlots(this, dataStore);
         Places places = new Places(dataStore);
         worldRules = new WorldRules(this);
-        teleporter = new Teleporter(this, settings, worldRules, places);
+        // Checked here so VaultWallet (which needs Vault's classes) is only loaded when Vault is installed.
+        Wallet wallet = getServer().getPluginManager().getPlugin("Vault") != null ? new VaultWallet() : Wallet.NONE;
+        effects = new Effects(new PlayerEffects(dataStore), wallet);
+        effects.load(getConfig());
+        teleporter = new Teleporter(this, settings, worldRules, places, effects);
 
         books = new TeleportBooks(this);
         requests = new Requests(this);
@@ -64,8 +75,11 @@ public final class Simpleteleport extends JavaPlugin {
         slots.refreshGroundIcons();
 
         PersonalMenu menu = new PersonalMenu(this, settings, slots, places, teleporter, worldRules, books);
+        EffectShop effectShop = new EffectShop(this, effects,
+                player -> menu.open(player, player.getUniqueId(), player.getName(), false));
+        menu.setEffectShop(effectShop);
         AdminCommand admin = new AdminCommand(this, slots, places, worldRules, books, stands, menu);
-        StpCommand stp = new StpCommand(settings, slots, teleporter, worldRules, books, menu, admin);
+        StpCommand stp = new StpCommand(settings, slots, teleporter, worldRules, books, menu, effectShop, admin);
         PluginCommand command = getCommand("stp");
         if (command != null) {
             command.setExecutor(stp);
@@ -73,7 +87,7 @@ public final class Simpleteleport extends JavaPlugin {
         }
 
         register(worldRules, teleporter, new VoidRescue(worldRules, teleporter), slots, requests,
-                stands, pointMarkers, menu, new LegacyItems(this));
+                stands, pointMarkers, menu, effectShop, new LegacyItems(this));
     }
 
     private void register(Listener... listeners) {
@@ -85,12 +99,16 @@ public final class Simpleteleport extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (mapIcons != null) {
+            mapIcons.stop();
+        }
         if (pointMarkers != null) {
             pointMarkers.removeAll();
         }
         if (teleporter != null) {
             teleporter.cancelAll();
         }
+        EffectCatalog.shutdown();
         if (dataStore != null) {
             dataStore.save();
         }
@@ -99,6 +117,9 @@ public final class Simpleteleport extends JavaPlugin {
     private void loadSettings() {
         Msg.load(getConfig());
         settings.load(getConfig());
+        if (effects != null) {
+            effects.load(getConfig());
+        }
     }
 
     /** /stp admin reload. Returns the files that could not be read (their old contents are kept). */

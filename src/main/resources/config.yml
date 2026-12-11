@@ -6,7 +6,7 @@ teleport:
   cooldown-seconds: 30
 
   # /stp の個人テレポートで、実際にテレポートするまでの秒数。0で即時。
-  # 待機中にダメージを受けるか、3ブロック以上動くとキャンセルされます。
+  # 待機中は動いても大丈夫です。スニークを2回押すか、ダメージを受けるとキャンセルされます。
   warmup-seconds: 3
 
   # ワールドごとの許可・禁止は worlds.yml にあり、/stp admin world で編集できます。
@@ -23,3 +23,26 @@ dynmap:
 
   # 地図で最初から表示するグループ（📖のグループ編集から切り替えられます）。ここにないグループは最初は非表示。
   shown-groups: []
+
+# ワープ演出（/stp effects または /stp のメニューから開くショップ）
+# 買うには Vault と経済プラグインが必要です。無い時は無料の地味な演出だけになります。
+# simpleteleport.effects.all 権限（初期は OP）があれば全部を無料で使えます。
+effects:
+  # 音・ワープパーティクル・ワープ先パーティクルを、それぞれ何個まで同時に付けられるか。
+  max-equipped: 3
+
+  # 種類ごとの値段。0 にするとその種類は全部無料。
+  price:
+    sound: 500
+    warp: 1000
+    destination: 1000
+
+  # 1つずつ値段を変える時はここに書きます（上の値段より優先）。例:
+  #   magic_warp: 3000
+  # id は magic / sakura / flame / snow / thunder / shadow / warden / skeleton / enderman / tnt / firework に
+  # _sound / _warp / _destination を付けたもの（無いものもあります）と、
+  # tnt_fuse_sound / tnt_boom_sound / musicbox_sound / goat_sound / shrink_warp / note_warp / heart_destination
+  # おバカ: burp_sound / sneeze_sound / chicken_sound / boing_sound / drumroll_sound / cat_sound / villager_sound /
+  # feather_warp / sweat_warp / angry_warp / food_warp / slime_warp /
+  # spotlight_destination / confetti_destination / egg_destination / slime_destination
+  prices: {}

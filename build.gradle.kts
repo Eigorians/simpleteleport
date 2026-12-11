@@ -15,12 +15,20 @@ repositories {
     maven {
         url = uri("https://repo.mikeprimm.com/")
     }
+    // Vault の API（ワープ演出の購入用）
+    maven {
+        url = uri("https://jitpack.io")
+    }
 }
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:26.3.build.+")
     // Dynmap は任意。入っていれば共有地点をマーカーとして表示する
     compileOnly("us.dynmap:DynmapCoreAPI:3.7-beta-6")
+    // Vault も任意。入っていればワープ演出をお金で買えるようにする
+    compileOnly("com.github.MilkBowl:VaultAPI:1.7.1") {
+        isTransitive = false
+    }
 }
 
 // Java 25 でコンパイル（Gradle 自体は IntelliJ の Gradle JVM = corretto-24 で動く）

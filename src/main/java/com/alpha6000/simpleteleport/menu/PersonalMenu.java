@@ -55,7 +55,7 @@ import java.util.UUID;
  *
  * [1]   [2]   [3]   [4]   [5]
  *
- * ▪ ▪ ▪ ▪ [?] ▪ ▪ ▪ [×]
+ * [演出] ▪ ▪ ▪ [?] ▪ ▪ ▪ [×]
  * </pre>
  */
 public final class PersonalMenu implements Listener {
@@ -67,6 +67,7 @@ public final class PersonalMenu implements Listener {
     private static final int EVENT = 15;
     private static final int HOME = 17;
     private static final int FIRST_SLOT = 27;
+    private static final int EFFECTS = 45;
     private static final int HELP = 49;
     private static final int CLOSE = 53;
 
@@ -98,6 +99,7 @@ public final class PersonalMenu implements Listener {
     private final Teleporter teleporter;
     private final WorldRules worldRules;
     private final TeleportBooks books;
+    private EffectShop effectShop;
 
     public PersonalMenu(Plugin plugin, Settings settings, PlayerSlots slots, Places places, Teleporter teleporter,
                         WorldRules worldRules, TeleportBooks books) {
@@ -108,6 +110,11 @@ public final class PersonalMenu implements Listener {
         this.teleporter = teleporter;
         this.worldRules = worldRules;
         this.books = books;
+    }
+
+    /** Set after construction: the shop's back button opens this menu. */
+    public void setEffectShop(EffectShop effectShop) {
+        this.effectShop = effectShop;
     }
 
     // ---- Chest menu
@@ -147,6 +154,14 @@ public final class PersonalMenu implements Listener {
                 hint("空きスロット", "現在地を登録"),
                 gray(""),
                 gray("クリックでコマンド一覧をチャットに表示"))));
+        if (effectShop != null) {
+            ItemStack effects = item(Material.AMETHYST_CLUSTER, Component.text("ワープ演出", NamedTextColor.LIGHT_PURPLE), List.of(
+                    gray("テレポートの音とパーティクルを"),
+                    gray("買って付け替えられます"),
+                    gray(""),
+                    hint("クリック", "ショップを開く")));
+            inventory.setItem(EFFECTS, effects);
+        }
         inventory.setItem(CLOSE, item(Material.BARRIER, Component.text("閉じる", NamedTextColor.RED), List.of()));
 
         viewer.openInventory(inventory);
@@ -171,7 +186,7 @@ public final class PersonalMenu implements Listener {
                 ? plain("次のテレポートまで: あと " + cooldown + " 秒", NamedTextColor.RED)
                 : plain("テレポート: いつでもOK", NamedTextColor.GREEN));
         if (settings.warmupSeconds() > 0) {
-            lore.add(info("待機時間", settings.warmupSeconds() + " 秒（ダメージでキャンセル）"));
+            lore.add(info("待機時間", settings.warmupSeconds() + " 秒（スニーク2回でキャンセル）"));
         }
         meta.lore(lore);
         head.setItemMeta(meta);
@@ -409,6 +424,8 @@ public final class PersonalMenu implements Listener {
             } else {
                 books.openIndexFor(player);
             }
+        } else if (index == EFFECTS && effectShop != null) {
+            effectShop.open(player);
         } else if (index == HELP) {
             player.closeInventory();
             player.performCommand("stp help");

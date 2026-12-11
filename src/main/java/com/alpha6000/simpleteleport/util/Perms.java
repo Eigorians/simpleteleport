@@ -5,7 +5,7 @@ import org.bukkit.command.CommandSender;
 /** Permission checks shared by commands, menus and dialogs. */
 public final class Perms {
     public static final String ADMIN = "simpleteleport.admin";
-    public static final String BOOK_USE = Perms.BOOK_USE;
+    public static final String BOOK_USE = "simpleteleport.book.use";
 
     private Perms() {
     }

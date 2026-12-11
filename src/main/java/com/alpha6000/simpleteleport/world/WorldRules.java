@@ -65,6 +65,11 @@ public final class WorldRules implements Listener {
             this.offText = offText;
         }
 
+        /** Dialog input keys may only use letters, digits and underscores. */
+        String inputKey() {
+            return key.replace('-', '_');
+        }
+
         static Rule parse(String raw) {
             for (Rule rule : values()) {
                 if (rule.key.equalsIgnoreCase(raw)) {
@@ -364,7 +369,7 @@ public final class WorldRules implements Listener {
         for (int i = 0; i < rules.length; i++) {
             Rule rule = rules[i];
             boolean current = isDefault ? data.getBoolean(DEFAULT + "." + rule.key, rule.fallback) : allowed(name, rule);
-            inputs.add(DialogInput.singleOption(rule.key, Component.text((i + 1) + " " + rule.label), List.of(
+            inputs.add(DialogInput.singleOption(rule.inputKey(), Component.text((i + 1) + " " + rule.label), List.of(
                     SingleOptionDialogInput.OptionEntry.create("on", Component.text(rule.onText, NamedTextColor.GREEN), current),
                     SingleOptionDialogInput.OptionEntry.create("off", Component.text(rule.offText, NamedTextColor.RED), !current)))
                     .width(200).build());
@@ -383,7 +388,7 @@ public final class WorldRules implements Listener {
         List<ActionButton> buttons = new ArrayList<>();
         buttons.add(smallButton(Component.text("保存", NamedTextColor.GREEN), Component.text("選んだ内容を保存"), (p, view) -> {
             for (Rule rule : Rule.values()) {
-                String choice = view.getText(rule.key);
+                String choice = view.getText(rule.inputKey());
                 if (choice != null && !set(name, rule, choice.equals("on"))) {
                     Msg.error(p, "worlds.yml の保存に失敗しました。");
                     openWorld(p, name);
@@ -489,7 +494,12 @@ public final class WorldRules implements Listener {
                 .width(width)
                 .action(DialogAction.customClick((view, audience) -> {
                     if (audience instanceof Player player && Perms.isAdmin(player)) {
-                        action.run(player, view);
+                        try {
+                            action.run(player, view);
+                        } catch (RuntimeException exception) {
+                            plugin.getLogger().warning("ワールド設定の画面でエラー: " + exception);
+                            Msg.error(player, "画面を開けませんでした。サーバーのログを見てください。");
+                        }
                     }
                 }, BUTTON_OPTIONS))
                 .build();

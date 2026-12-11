@@ -3,6 +3,7 @@ package com.alpha6000.simpleteleport.command;
 import com.alpha6000.simpleteleport.Settings;
 import com.alpha6000.simpleteleport.book.TeleportBooks;
 import com.alpha6000.simpleteleport.data.PlayerSlots;
+import com.alpha6000.simpleteleport.menu.EffectShop;
 import com.alpha6000.simpleteleport.menu.PersonalMenu;
 import com.alpha6000.simpleteleport.teleport.Teleporter;
 import com.alpha6000.simpleteleport.util.Args;
@@ -31,16 +32,18 @@ public final class StpCommand implements CommandExecutor, TabCompleter {
     private final WorldRules worldRules;
     private final TeleportBooks books;
     private final PersonalMenu menu;
+    private final EffectShop effectShop;
     private final AdminCommand admin;
 
     public StpCommand(Settings settings, PlayerSlots slots, Teleporter teleporter, WorldRules worldRules,
-                      TeleportBooks books, PersonalMenu menu, AdminCommand admin) {
+                      TeleportBooks books, PersonalMenu menu, EffectShop effectShop, AdminCommand admin) {
         this.settings = settings;
         this.slots = slots;
         this.teleporter = teleporter;
         this.worldRules = worldRules;
         this.books = books;
         this.menu = menu;
+        this.effectShop = effectShop;
         this.admin = admin;
     }
 
@@ -76,6 +79,10 @@ public final class StpCommand implements CommandExecutor, TabCompleter {
             teleporter.toEvent(player);
             return true;
         }
+        if (sub.equals("effects") || sub.equals("effect")) {
+            effectShop.open(player);
+            return true;
+        }
 
         // The menu itself opens anywhere, so the shared teleport is always reachable.
         if (!sub.isEmpty() && !worldRules.canUse(player.getWorld())) {
@@ -105,7 +112,7 @@ public final class StpCommand implements CommandExecutor, TabCompleter {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         String sub = args[0].toLowerCase(Locale.ROOT);
         if (args.length == 1) {
-            List<String> suggestions = new ArrayList<>(List.of("help", "tp", "lobby", "event", "set", "delete", "list"));
+            List<String> suggestions = new ArrayList<>(List.of("help", "tp", "lobby", "event", "effects", "set", "delete", "list"));
             if (Perms.isAdmin(sender)) {
                 suggestions.add("admin");
             }
@@ -145,6 +152,7 @@ public final class StpCommand implements CommandExecutor, TabCompleter {
         helpLine(sender, ChatColor.YELLOW, "/stp set <" + range + "> [名前]", "現在地をスロットに登録する");
         helpLine(sender, ChatColor.YELLOW, "/stp delete <" + range + ">", "スロットの登録を削除する");
         helpLine(sender, ChatColor.YELLOW, "/stp list", "登録したスロットの一覧");
+        helpLine(sender, ChatColor.YELLOW, "/stp effects", "ワープ演出のショップを開く");
         if (Perms.isAdmin(sender)) {
             admin.sendHelp(sender);
         }

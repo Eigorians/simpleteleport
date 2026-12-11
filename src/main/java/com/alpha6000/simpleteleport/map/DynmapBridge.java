@@ -72,10 +72,36 @@ public final class DynmapBridge extends DynmapCommonAPIListener implements MapIc
         return bridge;
     }
 
+    /**
+     * On disable. Dynmap keeps its listeners in a static list, so without this Dynmap would call
+     * this (already disabled) plugin when Dynmap itself stops.
+     */
+    @Override
+    public void stop() {
+        DynmapCommonAPIListener.unregister(this);
+        clear();
+    }
+
+    private void clear() {
+        if (task != null) {
+            task.cancel();
+            task = null;
+        }
+        markers = null;
+        loadedIcons.clear();
+        pendingOrFailed.clear();
+    }
+
     @Override
     public void apiEnabled(DynmapCommonAPI api) {
+        if (!plugin.isEnabled()) {
+            return;
+        }
         // Dynmap may call this off the main thread; work with Bukkit from the main thread only.
         Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!plugin.isEnabled()) {
+                return;
+            }
             markers = api.getMarkerAPI();
             if (markers == null) {
                 plugin.getLogger().warning("Dynmap のマーカー機能が使えません。");
@@ -88,17 +114,22 @@ public final class DynmapBridge extends DynmapCommonAPIListener implements MapIc
         });
     }
 
+    /**
+     * Called from Dynmap's own onDisable (on /reload or shutdown). It must never throw: an exception
+     * here stops Dynmap's shutdown halfway, leaving its web server holding the port.
+     */
     @Override
     public void apiDisabled(DynmapCommonAPI api) {
-        Bukkit.getScheduler().runTask(plugin, () -> {
-            if (task != null) {
-                task.cancel();
-                task = null;
+        try {
+            if (Bukkit.isPrimaryThread() || !plugin.isEnabled()) {
+                // A task cannot be scheduled for a disabled plugin; there is nothing left to run then anyway.
+                clear();
+            } else {
+                Bukkit.getScheduler().runTask(plugin, this::clear);
             }
-            markers = null;
-            loadedIcons.clear();
-            pendingOrFailed.clear();
-        });
+        } catch (RuntimeException exception) {
+            plugin.getLogger().warning("Dynmap 停止時の後片付けに失敗しました: " + exception);
+        }
     }
 
     // ---- Icons
@@ -146,38 +177,44 @@ public final class DynmapBridge extends DynmapCommonAPIListener implements MapIc
             } catch (IOException | InterruptedException exception) {
                 throw new RuntimeException(exception.getMessage(), exception);
             }
-        }).whenComplete((png, failure) -> Bukkit.getScheduler().runTask(plugin, () -> {
-            if (markers == null || !url.equals(books.pointIconUrl(id))) {
-                return; // Dynmap went away, or the URL was changed again meanwhile.
+        }).whenComplete((png, failure) -> {
+            if (plugin.isEnabled()) {
+                Bukkit.getScheduler().runTask(plugin, () -> registerIcon(id, url, who, png, failure));
             }
-            if (failure != null) {
-                Throwable cause = failure.getCause() != null ? failure.getCause() : failure;
-                plugin.getLogger().warning("アイコン画像を読み込めませんでした (" + url + "): " + cause.getMessage());
-                if (who != null && who.isOnline()) {
-                    Msg.error(who, "画像を読み込めませんでした: " + cause.getMessage());
-                }
-                return; // Stays in pendingOrFailed so sync() does not retry every few seconds.
-            }
-            String iconId = iconId(id);
-            // Recreated rather than updated, since Dynmap picks the display size when an icon is made.
-            MarkerIcon old = markers.getMarkerIcon(iconId);
-            if (old != null) {
-                old.deleteIcon();
-            }
-            MarkerIcon icon = markers.createMarkerIcon(iconId, books.pointName(id), new ByteArrayInputStream(png));
-            if (icon == null) {
-                if (who != null && who.isOnline()) {
-                    Msg.error(who, "Dynmap にアイコンを登録できませんでした。");
-                }
-                return;
-            }
-            pendingOrFailed.remove(id);
-            loadedIcons.put(id, url);
-            sync();
+        });
+    }
+
+    private void registerIcon(String id, String url, Player who, byte[] png, Throwable failure) {
+        if (markers == null || !url.equals(books.pointIconUrl(id))) {
+            return; // Dynmap went away, or the URL was changed again meanwhile.
+        }
+        if (failure != null) {
+            Throwable cause = failure.getCause() != null ? failure.getCause() : failure;
+            plugin.getLogger().warning("アイコン画像を読み込めませんでした (" + url + "): " + cause.getMessage());
             if (who != null && who.isOnline()) {
-                Msg.ok(who, "アイコンを地図に反映しました。");
+                Msg.error(who, "画像を読み込めませんでした: " + cause.getMessage());
             }
-        }));
+            return; // Stays in pendingOrFailed so sync() does not retry every few seconds.
+        }
+        String iconId = iconId(id);
+        // Recreated rather than updated, since Dynmap picks the display size when an icon is made.
+        MarkerIcon old = markers.getMarkerIcon(iconId);
+        if (old != null) {
+            old.deleteIcon();
+        }
+        MarkerIcon icon = markers.createMarkerIcon(iconId, books.pointName(id), new ByteArrayInputStream(png));
+        if (icon == null) {
+            if (who != null && who.isOnline()) {
+                Msg.error(who, "Dynmap にアイコンを登録できませんでした。");
+            }
+            return;
+        }
+        pendingOrFailed.remove(id);
+        loadedIcons.put(id, url);
+        sync();
+        if (who != null && who.isOnline()) {
+            Msg.ok(who, "アイコンを地図に反映しました。");
+        }
     }
 
     private byte[] download(String url) throws IOException, InterruptedException {

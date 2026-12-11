@@ -2,6 +2,8 @@ package com.alpha6000.simpleteleport.teleport;
 
 import com.alpha6000.simpleteleport.Settings;
 import com.alpha6000.simpleteleport.data.Places;
+import com.alpha6000.simpleteleport.effect.EffectSet;
+import com.alpha6000.simpleteleport.effect.Effects;
 import com.alpha6000.simpleteleport.util.Msg;
 import com.alpha6000.simpleteleport.world.WorldRules;
 import net.kyori.adventure.bossbar.BossBar;
@@ -15,6 +17,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -29,18 +32,20 @@ import java.util.UUID;
 public final class Teleporter implements Listener {
     /** Countdown for a shared teleport started in a world where /stp is not allowed. */
     private static final int SHARED_WARMUP_SECONDS = 3;
-    /** Blocks a player may move during the countdown before it is cancelled. */
-    private static final int MAX_WARMUP_MOVE = 3;
+    /** Two sneaks within this time cancel the countdown. */
+    private static final long DOUBLE_SNEAK_MILLIS = 500L;
 
     private final Plugin plugin;
     private final Settings settings;
     private final WorldRules worldRules;
     private final Places places;
+    private final Effects effects;
     private final Map<UUID, Long> cooldownUntil = new HashMap<>();
     private final Map<UUID, PendingTeleport> pendingTeleports = new HashMap<>();
 
-    public Teleporter(Plugin plugin, Settings settings, WorldRules worldRules, Places places) {
+    public Teleporter(Plugin plugin, Settings settings, WorldRules worldRules, Places places, Effects effects) {
         this.plugin = plugin;
+        this.effects = effects;
         this.settings = settings;
         this.worldRules = worldRules;
         this.places = places;
@@ -101,7 +106,7 @@ public final class Teleporter implements Listener {
         }
         Location target = destination.clone();
         if (settings.warmupSeconds() <= 0) {
-            perform(player, target, label, true);
+            perform(player, target, label, true, effects.forPlayer(player));
             return;
         }
         startWarmup(player, target, label, settings.warmupSeconds(), true);
@@ -126,7 +131,7 @@ public final class Teleporter implements Listener {
         }
         // Prevent an earlier personal teleport from firing after the instant move.
         cancelPending(player, null);
-        perform(player, destination, label, false);
+        perform(player, destination, label, false, effects.forPlayer(player));
     }
 
     private static boolean checkDestination(Player player, Location destination) {
@@ -157,20 +162,16 @@ public final class Teleporter implements Listener {
     // ---- Countdown
 
     private void startWarmup(Player player, Location target, String label, int warmupSeconds, boolean applyCooldown) {
-        Msg.bar(player, NamedTextColor.YELLOW, "ダメージを受けるか、" + MAX_WARMUP_MOVE + "ブロック以上動くとキャンセル");
-        Location start = player.getLocation();
+        Msg.bar(player, NamedTextColor.YELLOW, "スニーク2回でキャンセル（ダメージでもキャンセル）");
         int totalTicks = warmupSeconds * 20;
-        PendingTeleport pending = new PendingTeleport(player, TeleportEffects.countdownBar(label, warmupSeconds));
+        EffectSet worn = effects.forPlayer(player);
+        PendingTeleport pending = new PendingTeleport(player, TeleportEffects.countdownBar(label, warmupSeconds), worn);
         player.showBossBar(pending.bar);
-        TeleportEffects.warmupStart(player);
+        worn.start(player);
         int[] elapsed = {0};
         pending.task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             if (!player.isOnline()) {
                 cancelPending(player, null);
-                return;
-            }
-            if (movedTooFar(start, player.getLocation())) {
-                cancelPending(player, "動きすぎたためテレポートをキャンセルしました");
                 return;
             }
             int tick = ++elapsed[0];
@@ -178,11 +179,11 @@ public final class Teleporter implements Listener {
                 PendingTeleport done = pendingTeleports.remove(player.getUniqueId());
                 if (done != null) {
                     done.cancel();
-                    perform(player, target, label, applyCooldown);
+                    perform(player, target, label, applyCooldown, worn);
                 }
                 return;
             }
-            TeleportEffects.warmupTick(player, target, tick, totalTicks);
+            worn.tick(player, target, tick, totalTicks);
             if (tick % 20 == 0) {
                 // The bar drops one step per second (a third each second for a 3-second countdown).
                 int secondsLeft = (totalTicks - tick + 19) / 20;
@@ -193,12 +194,7 @@ public final class Teleporter implements Listener {
         pendingTeleports.put(player.getUniqueId(), pending);
     }
 
-    /** Walking around a little during the countdown is fine; wandering off cancels it. */
-    private static boolean movedTooFar(Location start, Location now) {
-        return !start.getWorld().equals(now.getWorld()) || start.distanceSquared(now) > MAX_WARMUP_MOVE * MAX_WARMUP_MOVE;
-    }
-
-    private void perform(Player player, Location destination, String label, boolean applyCooldown) {
+    private void perform(Player player, Location destination, String label, boolean applyCooldown, EffectSet worn) {
         if (!player.isOnline()) {
             return;
         }
@@ -207,8 +203,8 @@ public final class Teleporter implements Listener {
             Msg.bar(player, NamedTextColor.RED, "テレポートに失敗しました");
             return;
         }
-        TeleportEffects.departure(from);
-        TeleportEffects.arrival(player, destination);
+        worn.departure(player, from);
+        worn.arrival(player, destination);
         if (applyCooldown && settings.cooldownSeconds() > 0) {
             cooldownUntil.put(player.getUniqueId(), System.currentTimeMillis() + settings.cooldownSeconds() * 1000L);
         }
@@ -241,6 +237,25 @@ public final class Teleporter implements Listener {
         cancelPending(event.getPlayer(), null);
     }
 
+    /** Pressing sneak twice quickly during the countdown cancels it. */
+    @EventHandler(ignoreCancelled = true)
+    public void onSneak(PlayerToggleSneakEvent event) {
+        if (!event.isSneaking()) {
+            return;
+        }
+        Player player = event.getPlayer();
+        PendingTeleport pending = pendingTeleports.get(player.getUniqueId());
+        if (pending == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - pending.lastSneak <= DOUBLE_SNEAK_MILLIS) {
+            cancelPending(player, "テレポートをキャンセルしました");
+        } else {
+            pending.lastSneak = now;
+        }
+    }
+
     // MONITOR + ignoreCancelled: only damage that other plugins let through cancels the warmup.
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDamage(EntityDamageEvent event) {
@@ -252,18 +267,22 @@ public final class Teleporter implements Listener {
     private static final class PendingTeleport {
         private final Player player;
         private final BossBar bar;
+        private final EffectSet effects;
         private BukkitTask task;
+        /** When sneak was last pressed during this countdown (0 = not yet). */
+        private long lastSneak;
 
-        private PendingTeleport(Player player, BossBar bar) {
+        private PendingTeleport(Player player, BossBar bar, EffectSet effects) {
             this.player = player;
             this.bar = bar;
+            this.effects = effects;
         }
 
         /** Stops the countdown, removes the bar and stops the effects. */
         private void cancel() {
             task.cancel();
             player.hideBossBar(bar);
-            TeleportEffects.warmupEnd(player);
+            effects.end(player);
         }
     }
 }

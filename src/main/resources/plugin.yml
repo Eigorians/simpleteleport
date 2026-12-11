@@ -4,7 +4,7 @@ version: '${version}'
 main: com.alpha6000.simpleteleport.Simpleteleport
 api-version: '26.3'
 load: POSTWORLD
-softdepend: [dynmap]
+softdepend: [dynmap, Vault]
 commands:
   stp:
     description: Simple Teleport のGUIとテレポート機能を使用します。
@@ -19,3 +19,7 @@ permissions:
   simpleteleport.book.use:
     description: テレポート本と共有テレポート台から共有地点へ移動できます。
     default: true
+
+  simpleteleport.effects.all:
+    description: ワープ演出を買わずに全部使えます。
+    default: op
